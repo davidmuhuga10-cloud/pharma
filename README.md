@@ -37,6 +37,7 @@ Live site: https://pharmamanagement.site
 - **Cart quantity:** each cart line has a box to type the quantity (0 removes it, more than the stock is cut back).
 - **Discount and reversing a sale:** checkout has one Discount (KES) box off the whole bill (whole shillings only, any role, no cap, no reason; never below zero), starts on M-Pesa, and the receipt shows the discount. A sale is never edited; it is reversed (owner/pharmacist any sale, anyone their own sale from today) and the owner sees who and when.
 - **Customers:** credit (kopa) balances and statements, refills, SMS reminders. **Stock take** and **Controlled drugs** are reached from Inventory (and the phone menu).
+- **Stock Valuation Report:** what current stock is worth, at cost and retail, drug by drug - can be filtered to one drug category (or "Uncategorised"), narrowing the totals, the table, Print and Excel together.
 - **Plans:** every pharmacy starts a 90-day free trial; the admin marks the first payment and can add or take away days. When the plan ends the pharmacy is locked out until the admin extends or activates it.
 - **Sign-in:** phone + password log-in (every password box has a show/hide eye); new pharmacies create an account; staff with an invite code use "Have a code? Staff login". The app shows the view for the person's role.
 

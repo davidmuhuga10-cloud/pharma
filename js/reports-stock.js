@@ -194,22 +194,73 @@ function exportExpiryReportExcel() {
 
 // --- Stock valuation report ---
 // What current stock is worth at cost and retail, drug by drug. Uses
-// v_drug_stock's stock_value_cost and stock_value_retail.
+// v_drug_stock's stock_value_cost and stock_value_retail. Can be narrowed to
+// one drug category (as the pharmacy's own stock sheets were organised),
+// via valuationCategory: '' (all), '__none__' (uncategorised), or a category id.
+
+var valuationCategory = '';
 
 async function loadValuationReport() {
   drawReportsShell2('Stock Valuation Report');
+  valuationCategory = '';
   try {
-    var { data, error } = await fetchAllRows(function () { return sb.from('v_drug_stock').select('drug_id, name, unit, qty_in_stock, stock_value_cost, stock_value_retail').order('stock_value_retail', { ascending: false }); }, 'drug_id');
+    var { data, error } = await fetchAllRows(function () { return sb.from('v_drug_stock').select('drug_id, name, unit, qty_in_stock, stock_value_cost, stock_value_retail, category_id, category_name').order('stock_value_retail', { ascending: false }); }, 'drug_id');
     if (error) throw error;
-    var rows = (data || []).filter(function (d) { return d.qty_in_stock > 0; });
-    var totalCost = rows.reduce(function (a, d) { return a + Number(d.stock_value_cost || 0); }, 0);
-    var totalRetail = rows.reduce(function (a, d) { return a + Number(d.stock_value_retail || 0); }, 0);
-    valuationReportData = { rows: rows, totalCost: totalCost, totalRetail: totalRetail };
+    var allRows = (data || []).filter(function (d) { return d.qty_in_stock > 0; });
+    valuationReportData = { allRows: allRows, categories: valuationCategoryList(allRows) };
+    valuationApplyCategory();
     valuationPage = 1;
     drawValuationReportBody();
   } catch (e) {
     errorCard($('#reportBody'), friendlyError(e), 'loadValuationReport');
   }
+}
+
+// The distinct categories present in this stock, alphabetical; an "Uncategorised"
+// choice is added at the end only if at least one drug in stock has no category.
+function valuationCategoryList(rows) {
+  var seen = {}, list = [], hasNone = false;
+  rows.forEach(function (r) {
+    if (!r.category_id) { hasNone = true; return; }
+    if (!seen[r.category_id]) { seen[r.category_id] = true; list.push({ id: r.category_id, name: r.category_name || 'Unnamed category' }); }
+  });
+  list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  if (hasNone) list.push({ id: '__none__', name: 'Uncategorised' });
+  return list;
+}
+
+// Narrows valuationReportData.rows and its totals to the selected category.
+// Screen, print and Excel all read d.rows, so all three stay in step (rule: print/Excel carry the whole filtered list).
+function valuationApplyCategory() {
+  var d = valuationReportData;
+  d.rows = !valuationCategory ? d.allRows : d.allRows.filter(function (r) {
+    return valuationCategory === '__none__' ? !r.category_id : r.category_id === valuationCategory;
+  });
+  d.totalCost = d.rows.reduce(function (a, r) { return a + Number(r.stock_value_cost || 0); }, 0);
+  d.totalRetail = d.rows.reduce(function (a, r) { return a + Number(r.stock_value_retail || 0); }, 0);
+}
+
+function onValuationCategoryChange(v) {
+  valuationCategory = v;
+  valuationApplyCategory();
+  valuationPage = 1;
+  drawValuationReportBody();
+}
+
+function valuationCategoryLabel() {
+  var m = (valuationReportData.categories || []).filter(function (c) { return c.id === valuationCategory; })[0];
+  return m ? m.name : 'All categories';
+}
+
+function valuationCategoryFilterHtml() {
+  var categories = valuationReportData.categories || [];
+  if (!categories.length) return '';
+  var opts = '<option value=""' + (valuationCategory === '' ? ' selected' : '') + '>All categories</option>' +
+    categories.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (valuationCategory === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    }).join('');
+  return '<div class="field" style="max-width:320px;margin-bottom:14px"><label>Category</label>' +
+    '<select onchange="onValuationCategoryChange(this.value)">' + opts + '</select></div>';
 }
 
 // One drug's figures. The view gives the value of ALL of a drug's stock; the
@@ -238,13 +289,14 @@ function valuationLine(r) {
 }
 
 // One drug as table cells (screen, print and valuationRow's older one-line form agree on the maths).
+// Category leads the row, as the pharmacy's own stock sheets were organised.
 var valuationPage = 1;
 function valuationCells(r) {
   var cost = valuationUnitCost(r);
-  return [r.name, r.qty_in_stock + ' ' + valuationUnitWord(r.unit, r.qty_in_stock), cost > 0 ? fmt(cost) : '–',
+  return [r.category_name || '—', r.name, r.qty_in_stock + ' ' + valuationUnitWord(r.unit, r.qty_in_stock), cost > 0 ? fmt(cost) : '–',
     fmt(valuationUnitPrice(r)), fmt(r.stock_value_cost), fmt(r.stock_value_retail)];
 }
-var VALUATION_COLS = ['Drug', 'Qty in stock', 'Unit cost', 'Unit price', 'Value (cost)', 'Value (retail)'];
+var VALUATION_COLS = ['Category', 'Drug', 'Qty in stock', 'Unit cost', 'Unit price', 'Value (cost)', 'Value (retail)'];
 
 function drawValuationReportBody() {
   var body = $('#reportBody');
@@ -252,33 +304,36 @@ function drawValuationReportBody() {
   var pg = pageSlice(d.rows, valuationPage);
   valuationPage = pg.page;
   body.innerHTML =
+    valuationCategoryFilterHtml() +
     '<div class="kpi-grid" style="margin-bottom:14px">' +
     kpi('Value at cost', fmt(d.totalCost), 't-orange') +
     kpi('Value at retail', fmt(d.totalRetail), 't-sales') +
     kpi('Est. margin', fmt(d.totalRetail - d.totalCost), 't-green') +
     kpi('Drugs tracked', d.rows.length, 't-neutral') +
     '</div>' +
-    '<div class="section-title">By drug</div>' +
+    '<div class="section-title">By drug' + (valuationCategory ? ' · ' + esc(valuationCategoryLabel()) : '') + '</div>' +
     showingHtml(pg) +
-    rtTable(VALUATION_COLS, pg.rows.map(valuationCells), { empty: 'No stock recorded yet.', num: [false, true, true, true, true, true] }) +
+    rtTable(VALUATION_COLS, pg.rows.map(valuationCells), { empty: 'No stock recorded yet.', num: [false, false, true, true, true, true, true] }) +
     pagerHtml(pg, 'goValuationPage');
 }
 function goValuationPage(p) { valuationPage = p; drawValuationReportBody(); }
 
 function printValuationReport() {
   if (!valuationReportData) { toast('Report still loading.', 'bad'); return; }
-  var rows = valuationReportData.rows.map(valuationCells);
-  printHtml('Stock Valuation Report', todayStr(),
-    tableHtml(VALUATION_COLS, rows, 'Total cost ' + fmt(valuationReportData.totalCost) + ' · Total retail ' + fmt(valuationReportData.totalRetail)),
+  var d = valuationReportData;
+  var rows = d.rows.map(valuationCells);
+  printHtml('Stock Valuation Report', valuationCategoryLabel(),
+    tableHtml(VALUATION_COLS, rows, 'Total cost ' + fmt(d.totalCost) + ' · Total retail ' + fmt(d.totalRetail)),
     rows.length + ' drugs in stock');
 }
 
 function exportValuationReportExcel() {
   if (!valuationReportData) { toast('Report still loading.', 'bad'); return; }
-  var rows = valuationReportData.rows.map(function (r) {
-    return { 'Drug': r.name, 'Unit': r.unit, 'Qty in stock': r.qty_in_stock, 'Unit cost': Math.round(valuationUnitCost(r) * 100) / 100, 'Unit price': Math.round(valuationUnitPrice(r) * 100) / 100, 'Value (cost)': Number(r.stock_value_cost || 0), 'Value (retail)': Number(r.stock_value_retail || 0) };
+  var d = valuationReportData;
+  var rows = d.rows.map(function (r) {
+    return { 'Category': r.category_name || 'Uncategorised', 'Drug': r.name, 'Unit': r.unit, 'Qty in stock': r.qty_in_stock, 'Unit cost': Math.round(valuationUnitCost(r) * 100) / 100, 'Unit price': Math.round(valuationUnitPrice(r) * 100) / 100, 'Value (cost)': Number(r.stock_value_cost || 0), 'Value (retail)': Number(r.stock_value_retail || 0) };
   });
-  exportExcel((STATE.pharmacy.name || 'Pharma') + ' - stock valuation - ' + todayStr() + '.xlsx', 'Valuation', rows);
+  exportExcel((STATE.pharmacy.name || 'Pharma') + ' - stock valuation - ' + valuationCategoryLabel().toLowerCase().replace(/[^a-z0-9]+/g, '-') + ' - ' + todayStr() + '.xlsx', 'Valuation', rows);
 }
 
 // --- Low stock report ---

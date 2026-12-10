@@ -2,6 +2,15 @@
 
 Newest first. The detailed story for each item is in `PHARMA_PROJECT_STATUS.md`.
 
+## 2026-12-10: Stock Valuation Report can be filtered by category again
+
+**Front-end and database.** Migration `2026-12-10_stock_valuation_category.sql` (folded into `schema.sql`, applied to the live project). `sw.js` bumped `hodhi-shell-v4q` -> `v4r`. Needs `git push`.
+
+- **What was wrong:** drugs have belonged to a category (`drug_categories`) since the pharmacy's handwritten stock sheets were loaded in, but `v_drug_stock` never exposed it and the Stock Valuation Report had no way to filter or group by it - the owner could see value by category on paper but not in the app.
+- **The fix:** `v_drug_stock` gains `category_id` and `category_name` (left join to `drug_categories`, so an uncategorised drug still shows). The Stock Valuation Report gets a "Category" dropdown (All categories / each category present in current stock / Uncategorised); choosing one narrows the KPI totals (value at cost, value at retail, est. margin, drugs tracked), the on-screen table, Print and Excel to that category, matching the project rule that print/export carry the whole *filtered* list. The table also gained a leading "Category" column so it reads as the paper sheets did even when "All categories" is selected.
+- **Why it's safe:** `create or replace view` only appended two columns at the end; checked the live project for anything selecting `v_drug_stock` with `select *` (none - `v_low_stock`, `v_out_of_stock`, `v_slow_movers` all name their columns) before applying.
+- **Tests:** `node tests/valuation-row.test.js`, `node tests/report-tables.test.js`, `node tests/js-split.test.js` and `node tests/banned-colours.test.js` pass against the changed file; every `js/*.js` file re-checked with `node --check`. **Not run here:** `npm test`/the full Node/SQL suite and a real-browser check at desktop and phone widths - no shell on the pharmacy's own computer in this session, so do that pass before relying on this fully (CLAUDE.md rule 3).
+
 ## 2026-11-11: Printed reports get a proper letterhead - and three real print bugs fixed on the way
 
 **Front-end only. Needs `git push`. No database change.** `sw.js` is already at `hodhi-shell-v4q` for this push (nothing was deployed under that name). Applies to all 12 printed reports (Sales, Inventory, Expiry Dates, Stock Valuation, Low Stock, Reorder List, Expenses, Cash Drawer, Claims, Supplier and Customer statements, Controlled drug register) because they all print through `printHtml()`. **The 80mm till receipt keeps its own plain head and is not changed.**
