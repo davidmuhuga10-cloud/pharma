@@ -267,7 +267,7 @@ function drawNewLpo(supplierId) {
   var q = lpoFilter.trim().toLowerCase();
   var all = STATE.drugsCache || [];
   var selectedIds = Object.keys(STATE.lpoSelected);
-  var selectedDrugs = selectedIds.map(function (id) { return all.find(function (d) { return d.id === id; }); }).filter(Boolean);
+  var selectedDrugs = selectedIds.map(function (id) { return all.find(function (d) { return d.drug_id === id; }); }).filter(Boolean);
   // Every drug not yet on this delivery, grouped by category (as the pharmacy's
   // own stock sheets were) so the whole list can be read at a glance instead of
   // searching one drug at a time; narrowed further by search when there is one.
@@ -275,7 +275,7 @@ function drawNewLpo(supplierId) {
   // already entered: everything ticked lives in STATE.lpoSelected, which this
   // function only reads from, and typing a quantity writes straight into it
   // with no redraw (see updateLpoField) - nothing here resets it.
-  var unselected = all.filter(function (d) { return !STATE.lpoSelected[d.id]; });
+  var unselected = all.filter(function (d) { return !STATE.lpoSelected[d.drug_id]; });
   var pool = q ? unselected.filter(function (d) { return d.name.toLowerCase().indexOf(q) !== -1; }) : unselected;
   var byCat = {};
   pool.forEach(function (d) { (byCat[d.category_name || 'Uncategorised'] = byCat[d.category_name || 'Uncategorised'] || []).push(d); });
@@ -305,25 +305,25 @@ function drawNewLpo(supplierId) {
 }
 
 function drawLpoDrugRow(d, supplierId, selected) {
-  var sel = STATE.lpoSelected[d.id];
+  var sel = STATE.lpoSelected[d.drug_id];
   var row = '<div class="list-row">' +
     '<label style="display:flex;align-items:center;gap:10px;flex:1;cursor:pointer">' +
-    '<input type="checkbox"' + (selected ? ' checked' : '') + ' onchange="toggleLpoDrug(\'' + d.id + '\',\'' + supplierId + '\')">' +
+    '<input type="checkbox"' + (selected ? ' checked' : '') + ' onchange="toggleLpoDrug(\'' + d.drug_id + '\',\'' + supplierId + '\')">' +
     '<div><div class="name">' + esc(d.name) + '</div><div class="meta">' + esc(d.unit) + ' · in stock: ' + d.qty_in_stock + '</div></div>' +
     '</label></div>';
   if (!selected || !sel) return row;
   row +=
     '<div class="row-2" style="padding:0 4px 4px 34px">' +
-    '<div class="field"><label>Quantity (' + esc(d.unit) + ')</label><input type="number" min="1" value="' + esc(sel.qty) + '" oninput="updateLpoField(\'' + d.id + '\',\'qty\',this.value)"></div>' +
-    '<div class="field"><label>Cost price / unit</label><input type="number" step="0.01" value="' + esc(sel.costPrice) + '" oninput="updateLpoField(\'' + d.id + '\',\'costPrice\',this.value)"></div>' +
+    '<div class="field"><label>Quantity (' + esc(d.unit) + ')</label><input type="number" min="1" value="' + esc(sel.qty) + '" oninput="updateLpoField(\'' + d.drug_id + '\',\'qty\',this.value)"></div>' +
+    '<div class="field"><label>Cost price / unit</label><input type="number" step="0.01" value="' + esc(sel.costPrice) + '" oninput="updateLpoField(\'' + d.drug_id + '\',\'costPrice\',this.value)"></div>' +
     '</div>' +
     '<div class="row-2" style="padding:0 4px 4px 34px">' +
-    '<div class="field"><label>Sell price / unit</label><input type="number" step="0.01" value="' + esc(sel.sellPrice) + '" oninput="updateLpoField(\'' + d.id + '\',\'sellPrice\',this.value)"></div>' +
-    '<div class="field"><label>Batch no. (optional)</label><input value="' + esc(sel.batchNo) + '" oninput="updateLpoField(\'' + d.id + '\',\'batchNo\',this.value)"></div>' +
+    '<div class="field"><label>Sell price / unit</label><input type="number" step="0.01" value="' + esc(sel.sellPrice) + '" oninput="updateLpoField(\'' + d.drug_id + '\',\'sellPrice\',this.value)"></div>' +
+    '<div class="field"><label>Batch no. (optional)</label><input value="' + esc(sel.batchNo) + '" oninput="updateLpoField(\'' + d.drug_id + '\',\'batchNo\',this.value)"></div>' +
     '</div>' +
     '<div class="row-2" style="padding:0 4px 14px 34px">' +
-    '<div class="field"><label>Expiry date</label><input type="date" value="' + esc(sel.expiry) + '"' + (sel.expiryUnknown ? ' disabled' : '') + ' oninput="updateLpoField(\'' + d.id + '\',\'expiry\',this.value)"></div>' +
-    '<label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input type="checkbox"' + (sel.expiryUnknown ? ' checked' : '') + ' onchange="toggleLpoExpiryUnknown(\'' + d.id + '\',\'' + supplierId + '\',this.checked)"> Expiry unknown</label>' +
+    '<div class="field"><label>Expiry date</label><input type="date" value="' + esc(sel.expiry) + '"' + (sel.expiryUnknown ? ' disabled' : '') + ' oninput="updateLpoField(\'' + d.drug_id + '\',\'expiry\',this.value)"></div>' +
+    '<label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input type="checkbox"' + (sel.expiryUnknown ? ' checked' : '') + ' onchange="toggleLpoExpiryUnknown(\'' + d.drug_id + '\',\'' + supplierId + '\',this.checked)"> Expiry unknown</label>' +
     '</div>';
   return row;
 }
@@ -336,7 +336,7 @@ function toggleLpoDrug(drugId, supplierId) {
   if (STATE.lpoSelected[drugId]) {
     delete STATE.lpoSelected[drugId];
   } else {
-    var d = (STATE.drugsCache || []).find(function (x) { return x.id === drugId; });
+    var d = (STATE.drugsCache || []).find(function (x) { return x.drug_id === drugId; });
     STATE.lpoSelected[drugId] = { qty: '', costPrice: '', sellPrice: d && d.default_price ? String(d.default_price) : '', expiry: '', expiryUnknown: false, batchNo: '' };
   }
   drawNewLpo(supplierId);
@@ -364,7 +364,7 @@ async function saveLpo(supplierId) {
     for (var i = 0; i < ids.length; i++) {
       var id = ids[i];
       var sel = STATE.lpoSelected[id];
-      var drug = (STATE.drugsCache || []).find(function (d) { return d.id === id; });
+      var drug = (STATE.drugsCache || []).find(function (d) { return d.drug_id === id; });
       var label = drug ? drug.name : 'a selected drug';
       var qty = parseInt(sel.qty, 10);
       if (!qty || qty <= 0) { toast('Enter a valid quantity for ' + label + '.', 'bad'); return; }

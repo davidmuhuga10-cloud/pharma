@@ -2,6 +2,15 @@
 
 Newest first. The detailed story for each item is in `PHARMA_PROJECT_STATUS.md`.
 
+## 2026-12-10: Fixed - ticking a second drug on New LPO wiped out the first one (long-standing bug)
+
+**Front-end only. Needs `git push`. No database change.** `sw.js` bumped `hodhi-shell-v4t` -> `v4u`. **Urgent - this affects every delivery recorded through New LPO, not something introduced today.**
+
+- **What the owner saw:** on the New LPO (supplier delivery) screen, ticking one drug showed "1 item selected" correctly, but ticking ANY further drug made the whole list vanish ("No drugs match your search"), with the counter still stuck at "1 item selected" - as if the app forgot which drug was selected and lost the ability to show any of them.
+- **Root cause, found and reproduced:** `v_drug_stock` (what `STATE.drugsCache` is loaded from for this screen) names its primary key column `drug_id` - it has no `id` column at all. Every reference to the ticked drug in this screen's code (`toggleLpoDrug`, `updateLpoField`, `toggleLpoExpiryUnknown`, `drawLpoDrugRow`, `saveLpo`, and the `selectedDrugs`/`unselected` lookups in `drawNewLpo`) used `d.id`, which is always `undefined` for these rows. Every checkbox's `onchange` therefore called `toggleLpoDrug('undefined', ...)` regardless of which drug was actually clicked, so every tick toggled the exact same `STATE.lpoSelected['undefined']` entry - ticking a second drug just re-toggled (and could delete) that one shared entry, and because the "already selected" check used the same broken `d.id` lookup for every row, the moment anything was selected the ENTIRE drug list filtered itself out (matched the broken check for every row at once). **This was already broken before today's changes** - it was inherited, not introduced, by the category-browse rewrite above; today's rewrite just made it reachable without typing a search first, which is how it got noticed.
+- **The fix:** every one of those references now reads `d.drug_id` (or `x.drug_id`) instead of `d.id`. Confirmed with a standalone script simulating exactly this sequence (tick drug A, tick drug B, check both are tracked independently, un-tick A, confirm B survives) - fails on the old code, passes on the fixed code.
+- **Tests:** `node --check js/suppliers.js`, the standalone selection-logic simulation above, `tests/supplier-order.test.js`, `tests/supplier-returns.test.js`, `tests/report-tables.test.js`, `tests/js-split.test.js`, `tests/banned-colours.test.js` all pass. **Not run here:** `npm test`/the full suite and an actual multi-drug delivery entered and saved end-to-end in a real browser - no shell on the pharmacy's computer in this session. **Please test this one directly before trusting it**: open New LPO, tick two different drugs from two different categories, fill in both, and confirm "Save delivery" records both with their own correct quantities/prices/expiry.
+
 ## 2026-12-10: New LPO (supplier delivery) now lists every drug by category, instead of search-only
 
 **Front-end only. Needs `git push`. No database change.** `sw.js` bumped `hodhi-shell-v4s` -> `v4t`.
