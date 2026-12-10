@@ -2,6 +2,15 @@
 
 Newest first. The detailed story for each item is in `PHARMA_PROJECT_STATUS.md`.
 
+## 2026-12-10: Stock take search box no longer loses the cursor on every keystroke
+
+**Front-end only. Needs `git push`. No database change.** `sw.js` bumped `hodhi-shell-v4r` -> `v4s`.
+
+- **What was wrong:** typing a drug name into the Stock Take screen's search box dropped focus after every single character, so counting staff had to click back into the box and type one letter at a time.
+- **Root cause:** `drawStockTake()`'s counting view replaced the whole `#content` element with `c.innerHTML = ...` on every `oninput`, which rebuilds the `<input id="stSearchInput">` itself - the new element is not the one the browser had focused, so the cursor is lost. Every other search box in the app either redraws a separate results list (leaving its own input alone) or already goes through the shared `redrawKeepingFocus()` helper; this was the one screen still doing a raw full-container replace.
+- **The fix:** `drawStockTake()` now calls `redrawKeepingFocus(c, ...)` instead of assigning `c.innerHTML` directly, matching Inventory's and the LPO screen's search boxes - the box keeps its focus and cursor position (and current selection range) across each keystroke's redraw.
+- **Tests:** `node --check js/controlled-stocktake.js`, `tests/stocktake-review-wait.test.js`, `tests/shared-helpers.test.js`, `tests/js-split.test.js`, `tests/banned-colours.test.js` all pass. **Not run here:** `npm test`/the full suite and a real-browser check typing a full drug name on phone and desktop widths - no shell on the pharmacy's computer in this session; do that pass before relying on this fully.
+
 ## 2026-12-10: Stock Valuation Report can be filtered by category again
 
 **Front-end and database.** Migration `2026-12-10_stock_valuation_category.sql` (folded into `schema.sql`, applied to the live project). `sw.js` bumped `hodhi-shell-v4q` -> `v4r`. Needs `git push`.

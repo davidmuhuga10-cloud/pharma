@@ -227,7 +227,7 @@ function drawStockTake() {
   // counted ones first, then the rest by name
   rows.sort(function (a, b) { var ca = stItems[a.drug_id] ? 0 : 1, cb = stItems[b.drug_id] ? 0 : 1; return ca - cb || a.name.localeCompare(b.name); });
   var shown = rows.slice(0, stPage * 40);
-  c.innerHTML =
+  redrawKeepingFocus(c,
     '<div class="card" style="margin-bottom:12px"><div class="name" style="font-weight:700">' + esc(stOpen.label) + '</div>' +
     '<div class="meta" id="stProgress">' + stProgressText() + '</div></div>' +
     '<div class="searchbox field"><input id="stSearchInput" placeholder="Search a drug to count…" value="' + esc(stFilter) + '" oninput="stFilter=this.value;stPage=1;drawStockTake()"></div>' +
@@ -235,7 +235,7 @@ function drawStockTake() {
     (can('approve_stock_take') ? '<button class="btn primary" onclick="openStockTakeReview()">Review &amp; approve</button>' : '<div class="tiny">When you have finished counting, a pharmacist or the owner approves the differences.</div>') +
     (can('approve_stock_take') ? '<button class="btn ghost" onclick="openCancelStockTake()">Cancel stock take</button>' : '') + '</div>' +
     '<div class="card">' + (shown.length ? shown.map(stRowHtml).join('') : '<div class="empty">No drug matches that search.</div>') + '</div>' +
-    (rows.length > shown.length ? '<button class="btn ghost" style="margin-top:10px" onclick="stPage++;drawStockTake()">Show more (' + (rows.length - shown.length) + ')</button>' : '');
+    (rows.length > shown.length ? '<button class="btn ghost" style="margin-top:10px" onclick="stPage++;drawStockTake()">Show more (' + (rows.length - shown.length) + ')</button>' : ''));
 }
 function stProgressText() {
   var n = stCountedN(), diff = stDiffN();
