@@ -268,7 +268,18 @@ function drawNewLpo(supplierId) {
   var all = STATE.drugsCache || [];
   var selectedIds = Object.keys(STATE.lpoSelected);
   var selectedDrugs = selectedIds.map(function (id) { return all.find(function (d) { return d.id === id; }); }).filter(Boolean);
-  var searchMatches = q ? all.filter(function (d) { return d.name.toLowerCase().indexOf(q) !== -1 && !STATE.lpoSelected[d.id]; }) : [];
+  // Every drug not yet on this delivery, grouped by category (as the pharmacy's
+  // own stock sheets were) so the whole list can be read at a glance instead of
+  // searching one drug at a time; narrowed further by search when there is one.
+  // Ticking a drug in one category, then opening another, never loses what was
+  // already entered: everything ticked lives in STATE.lpoSelected, which this
+  // function only reads from, and typing a quantity writes straight into it
+  // with no redraw (see updateLpoField) - nothing here resets it.
+  var unselected = all.filter(function (d) { return !STATE.lpoSelected[d.id]; });
+  var pool = q ? unselected.filter(function (d) { return d.name.toLowerCase().indexOf(q) !== -1; }) : unselected;
+  var byCat = {};
+  pool.forEach(function (d) { (byCat[d.category_name || 'Uncategorised'] = byCat[d.category_name || 'Uncategorised'] || []).push(d); });
+  var catNames = Object.keys(byCat).sort(function (a, b) { return a === 'Uncategorised' ? 1 : b === 'Uncategorised' ? -1 : a.localeCompare(b); });
   var runningTotal = selectedIds.reduce(function (sum, id) {
     var sel = STATE.lpoSelected[id];
     return sum + (parseFloat(sel.qty) || 0) * (parseFloat(sel.costPrice) || 0);
@@ -281,8 +292,14 @@ function drawNewLpo(supplierId) {
     '</div>' +
     (selectedDrugs.length ? '<div class="tiny" style="margin-bottom:6px">On this delivery</div><div class="card" style="margin-bottom:12px">' +
       selectedDrugs.map(function (d) { return drawLpoDrugRow(d, supplierId, true); }).join('') + '</div>' : '') +
-    '<div class="searchbox field"><input id="lpoSearchInput" placeholder="Search drugs to add…" value="' + esc(lpoFilter) + '" oninput="lpoFilter=this.value;drawNewLpo(\'' + supplierId + '\')"></div>' +
-    (q ? (searchMatches.length ? '<div class="card">' + searchMatches.map(function (d) { return drawLpoDrugRow(d, supplierId, false); }).join('') + '</div>' : '<div class="empty">No drugs match your search.</div>') : '') +
+    '<div class="searchbox field"><input id="lpoSearchInput" placeholder="Search drugs, or browse by category below…" value="' + esc(lpoFilter) + '" oninput="lpoFilter=this.value;drawNewLpo(\'' + supplierId + '\')"></div>' +
+    (catNames.length ? catNames.map(function (cat) {
+      var items = byCat[cat];
+      return '<details' + (q ? ' open' : '') + ' style="margin-bottom:8px">' +
+        '<summary style="cursor:pointer;padding:8px 4px;font-weight:600">' + esc(cat) + ' (' + items.length + ')</summary>' +
+        '<div class="card">' + items.map(function (d) { return drawLpoDrugRow(d, supplierId, false); }).join('') + '</div>' +
+        '</details>';
+    }).join('') : '<div class="empty">No drugs match your search.</div>') +
     '<div class="tiny" style="margin:12px 0">' + selectedIds.length + ' item' + (selectedIds.length === 1 ? '' : 's') + ' selected' + (selectedIds.length ? ' · running total ' + fmt(runningTotal) : '') + '</div>' +
     '<button class="btn primary" id="lpoSaveBtn" onclick="saveLpo(\'' + supplierId + '\')"' + (selectedIds.length ? '' : ' disabled') + '>Save delivery</button>');
 }
@@ -311,17 +328,16 @@ function drawLpoDrugRow(d, supplierId, selected) {
   return row;
 }
 
-// Search results (searchMatches in drawNewLpo) exclude drugs already in
-// STATE.lpoSelected, which show in "On this delivery". If the ticked drug was
-// the only match, the next render showed "No drugs match your search". So
-// clear the search box when a drug is selected (not when deselected).
+// The category list (drawNewLpo) excludes drugs already in STATE.lpoSelected,
+// which show in "On this delivery" instead. The search box is left as it is
+// (not cleared) so ticking several matches from the same search in a row
+// works without retyping it each time.
 function toggleLpoDrug(drugId, supplierId) {
   if (STATE.lpoSelected[drugId]) {
     delete STATE.lpoSelected[drugId];
   } else {
     var d = (STATE.drugsCache || []).find(function (x) { return x.id === drugId; });
     STATE.lpoSelected[drugId] = { qty: '', costPrice: '', sellPrice: d && d.default_price ? String(d.default_price) : '', expiry: '', expiryUnknown: false, batchNo: '' };
-    lpoFilter = '';
   }
   drawNewLpo(supplierId);
 }

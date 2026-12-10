@@ -2,6 +2,15 @@
 
 Newest first. The detailed story for each item is in `PHARMA_PROJECT_STATUS.md`.
 
+## 2026-12-10: New LPO (supplier delivery) now lists every drug by category, instead of search-only
+
+**Front-end only. Needs `git push`. No database change.** `sw.js` bumped `hodhi-shell-v4s` -> `v4t`.
+
+- **What the owner asked for:** recording a delivery with several drugs meant searching and ticking one drug name at a time, with nothing to browse - "it should show many drugs at once by category so reading is easier, it's easier than searching one by one."
+- **The fix:** `drawNewLpo()` (`js/suppliers.js`) now lists every drug not yet on the delivery grouped under its category (the same `category_name` the Stock Valuation filter added earlier today, `<details>`/`<summary>` sections like the existing "Sync common drugs" screen), each section collapsed by default and showing its count, e.g. "Analgesics (14)". The search box still narrows the list (and opens every matching category) when used, but is no longer required to see anything.
+- **"Doesn't lose the former entry" (confirmed, not changed):** ticking a drug in one category and then opening another was already safe before this change and stays safe - every ticked drug lives in `STATE.lpoSelected`, ticking never clears it, and typing a quantity/price writes straight into that object with no re-render (`updateLpoField`), so nothing already entered is lost moving between categories or searching. The one small related fix: ticking a drug used to clear the search box every time (to dodge an old "no drugs match" dead end that no longer applies now the list isn't search-only); it no longer does, so ticking several matches from the same search works without retyping it.
+- **Tests:** `node --check js/suppliers.js`, `tests/supplier-order.test.js`, `tests/supplier-returns.test.js`, `tests/report-tables.test.js`, `tests/js-split.test.js`, `tests/banned-colours.test.js` all pass. **Not run here:** `npm test`/the full suite and a real-browser look at the New LPO sheet on phone and desktop widths with a long drug list - no shell on the pharmacy's computer in this session; do that pass (and open a test delivery with a few drugs across categories) before relying on this fully.
+
 ## 2026-12-10: Stock take search box no longer loses the cursor on every keystroke
 
 **Front-end only. Needs `git push`. No database change.** `sw.js` bumped `hodhi-shell-v4r` -> `v4s`.
